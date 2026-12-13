@@ -421,7 +421,7 @@ function hueFromTitle(title){
 }
 function esc(s){ return String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
 function avatarHTML(name, hue, url, extraStyle){
-  return `<div class="avatar" style="background:hsl(${hue} 45% 45%);${extraStyle||""}">${url ? `<img src="${esc(url)}" alt="">` : esc((String(name||"?")[0]||"?").toUpperCase())}</div>`;
+  return `<div class="avatar" style="background:hsl(${esc(hue)} 45% 45%);${extraStyle||""}">${url ? `<img src="${esc(url)}" alt="">` : esc((String(name||"?")[0]||"?").toUpperCase())}</div>`;
 }
 function initials(t){
   const skip = new Set(["the","a","an","of","to","in","la","le"]);
@@ -449,10 +449,10 @@ function posterHTML(m, size){
        that is scrolling. No width/height attributes are needed — .poster fixes
        the box in CSS per size class and .pimg fills it absolutely, so the
        layout is already stable before any image arrives. */
-    ? `<img class="pimg" src="${esc(cached.u)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ld')" onerror="__pfail(this,'${esc(cached.tt||tt)}')">`
+    ? `<img class="pimg" src="${esc(cached.u)}" alt="" loading="lazy" decoding="async" onload="this.classList.add('ld')" onerror="__pfail(this,'${esc(/^tt\d+$/.test(cached.tt) ? cached.tt : tt)}')">`
     : `<img class="pimg" data-pid="${esc(m.id)}" alt="" loading="lazy" decoding="async">`;
-  return `<div class="poster ${size}" style="background:linear-gradient(150deg,hsl(${h} 42% 46%),hsl(${(h+40)%360} 48% 30%))" aria-hidden="true">
-    <span class="init">${esc(initials(m.title))}</span><span class="yr">${m.year}</span>${img}</div>`;
+  return `<div class="poster ${size}" style="background:linear-gradient(150deg,hsl(${esc(h)} 42% 46%),hsl(${(h+40)%360} 48% 30%))" aria-hidden="true">
+    <span class="init">${esc(initials(m.title))}</span><span class="yr">${esc(m.year)}</span>${img}</div>`;
 }
 
 /* ---------- where to watch (affiliate links) ----------
@@ -488,13 +488,16 @@ function watchTT(m){
   const c = cacheEntry(m.id);
   return c && c.tt ? c.tt : null;
 }
+/* o.link is third-party data: esc() can't stop a javascript: URL, so anything
+   but http(s) returns null and the option is dropped. */
 function affiliateLink(href){
   try{
     const u = new URL(href);
+    if(u.protocol !== "https:" && u.protocol !== "http:") return null;
     if(AFFILIATE.appleToken && u.hostname === "tv.apple.com") u.searchParams.set("at", AFFILIATE.appleToken);
     if(AFFILIATE.amazonTag && /(^|\.)amazon\.com$/.test(u.hostname)) u.searchParams.set("tag", AFFILIATE.amazonTag);
     return u.href;
-  }catch(e){ return href; }
+  }catch(e){ return null; }
 }
 function loadWatch(m){
   const tt = watchTT(m);
@@ -523,7 +526,7 @@ function watchLinksHTML(m){
   if(opts){
     const seen = new Set();
     body = WATCH_GROUPS.map(([label, types]) => {
-      const row = opts.filter(o => types.includes(o.type) && !seen.has(o.service + label) && seen.add(o.service + label));
+      const row = opts.filter(o => types.includes(o.type) && affiliateLink(o.link) && !seen.has(o.service + label) && seen.add(o.service + label));
       return row.length ? `<div class="wgroup"><span class="wlabel">${label}</span><div class="wlinks">${
         row.map(o => pill(o.name, affiliateLink(o.link), o.type === "free" ? "free" : o.price)).join("")}</div></div>` : "";
     }).join("") + `<p class="wdisc">Streaming data by <a href="https://www.movieofthenight.com/about/api" target="_blank" rel="noopener">Movie of the Night</a>.</p>`;
@@ -1766,7 +1769,7 @@ async function openFullProfile(){
   const {p, rows, byType} = data;
   SHEET_PERSON = {id, handle: p.handle, name: p.display_name};
   const sm = personProfileSummary(rows);
-  const wallStyle = p.ui && p.ui.wall
+  const wallStyle = p.ui && /^tt\d+$/.test(p.ui.wall)
     ? ` style="background-image:linear-gradient(var(--wallshade),var(--wallshade)),url('https://images.metahub.space/background/medium/${esc(p.ui.wall)}/img')"`
     : "";
   const following = CLOUD.follows.has(id), isMe = id === myId();
@@ -2319,7 +2322,7 @@ function feedItemData(f, idx){
   const localTime = f.ts ? relTime(f.ts) : (f.time || "recently");
   const sub = f.cloud
     ? `${esc(f.time)} · @${esc(f.handle || "")}`
-    : `${esc(localTime)}${f.rank ? ` · #${f.rank} on your list` : ""}`;
+    : `${esc(localTime)}${f.rank ? ` · #${esc(f.rank)} on your list` : ""}`;
   return {f, m, who, like, dislike, sub, cloud: !!f.cloud};
 }
 function feedItemHTML(f, idx){
@@ -2334,19 +2337,19 @@ function feedItemHTML(f, idx){
     ${d.cloud
       ? `<button class="fhead" data-person="${esc(f.userId)}" style="width:100%;text-align:left">${headInner}</button>`
       : `<div class="fhead">${headInner}</div>`}
-    <button class="fbody" data-open="${m.id}" style="width:100%;text-align:left;border:none">
+    <button class="fbody" data-open="${esc(m.id)}" style="width:100%;text-align:left;border:none">
       ${posterHTML(m,"p-sm")}
       <div class="meta"><span class="t" style="font-weight:650;font-size:13.5px;display:block">${esc(m.title)}</span>
       <span class="d" style="color:var(--muted);font-size:12px">${esc(mline(m))}</span></div>
     </button>
     ${f.note ? `<p class="fnote">“${esc(f.note)}”</p>` : ""}
     <div class="facts">
-      <button ${like.attr} class="${like.liked?"liked":""}" aria-pressed="${like.liked}" aria-label="${like.liked ? "Unlike" : "Like"} ${esc(m.title)}, ${like.n} ${like.n === 1 ? "like" : "likes"}">
+      <button ${like.attr} class="${like.liked?"liked":""}" aria-pressed="${like.liked}" aria-label="${like.liked ? "Unlike" : "Like"} ${esc(m.title)}, ${esc(like.n)} ${like.n === 1 ? "like" : "likes"}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="${like.liked?"currentColor":"none"}" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 21C7 16.5 3 13.3 3 9.3 3 6.4 5.2 4.5 7.7 4.5c1.7 0 3.3.9 4.3 2.4 1-1.5 2.6-2.4 4.3-2.4 2.5 0 4.7 1.9 4.7 4.8 0 4-4 7.2-9 11.7z"/></svg>
-        ${like.n}</button>
+        ${esc(like.n)}</button>
       <button ${dislike.attr} class="${dislike.disliked?"disliked":""}" aria-pressed="${dislike.disliked}" aria-label="${dislike.disliked ? "Remove dislike from" : "Dislike"} ${esc(m.title)}">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="${dislike.disliked?"currentColor":"none"}" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 14V4M17 4l-2.7-.8a6 6 0 0 0-3.4 0L7 4.4A2 2 0 0 0 5.6 6.2l-.9 5.6A2 2 0 0 0 6.7 14H10l-.9 3.6a1.7 1.7 0 0 0 3 1.4L15 15"/></svg></button>
-      <button data-open="${m.id}">${isRanked(m.id) ? "Ranked ✓" : "Rank it too"}</button>
+      <button data-open="${esc(m.id)}">${isRanked(m.id) ? "Ranked ✓" : "Rank it too"}</button>
     </div>
   </article>`;
 }
@@ -2385,7 +2388,7 @@ function personRowHTML(p){
         ${avatarHTML(p.name, p.hue, p.avatarUrl)}
         <button class="meta" data-person="${esc(p.id)}" style="text-align:left;min-width:0">
         <span class="t">${esc(p.name)} <span style="color:var(--muted);font-weight:500;font-size:12px">@${esc(p.handle)}</span></span>
-        <span class="d">${p.ranked} title${p.ranked===1?"":"s"} ranked · tap for profile</span></button>
+        <span class="d">${esc(p.ranked)} title${p.ranked===1?"":"s"} ranked · tap for profile</span></button>
         <button class="pillbtn ${p.following?"soft":"acc"}" data-pfollow="${esc(p.id)}">${p.following ? "Reelmates ✓" : "Add"}</button>
       </div>`;
 }
@@ -2499,8 +2502,8 @@ function tiebreakBannerHTML(){
   return `<div class="tiebreak">
     <p><b>${n} close call${n === 1 ? "" : "s"}</b> in your ${esc(TYPE_LABEL[rankType])} list — two ${esc(typeNoun(rankType, 2))} landed almost tied. Worth a rematch?</p>
     <div class="tbbtns">
-      <button class="pillbtn acc" data-tiebreak="${idA}|${idB}">Settle it</button>
-      <button class="iconbtn" data-tbdismiss="${idA}|${idB}" aria-label="Dismiss">✕</button>
+      <button class="pillbtn acc" data-tiebreak="${esc(idA)}|${esc(idB)}">Settle it</button>
+      <button class="iconbtn" data-tbdismiss="${esc(idA)}|${esc(idB)}" aria-label="Dismiss">✕</button>
     </div>
   </div>`;
 }
@@ -2524,7 +2527,7 @@ function renderRanks(){
     });
     const rows = shown.map((id, i) => {
       const m = getMovie(id); if(!m) return "";
-      return `<button class="row shelf" style="--i:${i}" data-open="${id}">
+      return `<button class="row shelf" style="--i:${i}" data-open="${esc(id)}">
         <span class="rankno">${rankOf(id)}</span>
         ${posterHTML(m,"p-sm")}
         <span class="meta"><span class="t">${esc(m.title)}</span><span class="d">${esc([m.year, m.genre].filter(x => x && x !== "—").join(" · "))}</span></span>
@@ -2777,13 +2780,13 @@ function movieRowHTML(m, i){
   // Callers that don't care about staggering (none currently) can omit it.
   return `<div class="row shelf" style="--i:${i|0}">
     ${posterHTML(m,"p-sm")}
-    <button class="meta" data-open="${m.id}" style="text-align:left;min-width:0">
+    <button class="meta" data-open="${esc(m.id)}" style="text-align:left;min-width:0">
       <span class="t">${esc(m.title)}</span><span class="d">${esc(mline(m))}</span>
     </button>
     ${ranked ? scoreHTML(scoreOf(m.id))
-      : `<button class="iconbtn ${inWatch?"on":""}" data-watch="${m.id}" aria-label="${inWatch?"Remove from":"Add to"} watchlist" title="Watchlist">
+      : `<button class="iconbtn ${inWatch?"on":""}" data-watch="${esc(m.id)}" aria-label="${inWatch?"Remove from":"Add to"} watchlist" title="Watchlist">
           <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="${inWatch?"currentColor":"none"}" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg></button>
-        <button class="pillbtn acc" data-rate="${m.id}">Rank</button>`}
+        <button class="pillbtn acc" data-rate="${esc(m.id)}">Rank</button>`}
   </div>`;
 }
 /* placeholder rows shown while trending/live-search results are still on the
@@ -3009,11 +3012,11 @@ function renderWatch(){
   const items = S.watch.map(getMovie).filter(Boolean);
   const rows = items.map((m, i) => `<div class="row shelf" style="--i:${i}">
       ${posterHTML(m,"p-sm")}
-      <button class="meta" data-open="${m.id}" style="text-align:left;min-width:0">
+      <button class="meta" data-open="${esc(m.id)}" style="text-align:left;min-width:0">
         <span class="t">${esc(m.title)}</span><span class="d">${esc(mline(m))}</span>
       </button>
-      <button class="pillbtn acc" data-rate="${m.id}">Seen it</button>
-      <button class="iconbtn" data-unwatch="${m.id}" aria-label="Remove from watchlist">
+      <button class="pillbtn acc" data-rate="${esc(m.id)}">Seen it</button>
+      <button class="iconbtn" data-unwatch="${esc(m.id)}" aria-label="Remove from watchlist">
         <svg aria-hidden="true" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
     </div>`).join("");
   $("#watchWrap").innerHTML = `
@@ -3509,7 +3512,7 @@ function yearlyWrapHTML(){
   const podium = TYPES.filter(t => w.top[t]).map((t, i) => {
     const id = w.top[t], m = getMovie(id);
     return `<div class="sechead">${esc(TYPE_LABEL[t])} of the year</div><div class="card">
-        <button class="row shelf" style="--i:${i}" data-open="${id}">
+        <button class="row shelf" style="--i:${i}" data-open="${esc(id)}">
           <span class="rankno">🏆</span>${posterHTML(m,"p-sm")}
           <span class="meta"><span class="t">${esc(m.title)}</span><span class="d">${esc([m.year, m.genre].filter(x => x && x !== "—").join(" · "))}</span></span>
           ${scoreHTML(scoreOf(id))}</button></div>`;
@@ -3698,7 +3701,7 @@ function profilePodiumHTML(){
     const ids = allRanked(t);
     if(!ids.length) return "";
     return `<div class="sechead">${esc(TYPE_LABEL[t])} podium</div><div class="card">${
-        ids.slice(0,3).map((id,i) => { const m = getMovie(id); return `<button class="row shelf" style="--i:${i}" data-open="${id}">
+        ids.slice(0,3).map((id,i) => { const m = getMovie(id); return `<button class="row shelf" style="--i:${i}" data-open="${esc(id)}">
           <span class="rankno">${medals[i]}</span>${posterHTML(m,"p-sm")}
           <span class="meta"><span class="t">${esc(m.title)}</span><span class="d">${esc([m.year, m.genre].filter(x => x && x !== "—").join(" · "))}</span></span>
           ${scoreHTML(scoreOf(id))}</button>`; }).join("")}</div>`;
@@ -3757,7 +3760,7 @@ function profileFranchisesHTML(){
   groups.sort((a,b) => b.ids.length - a.ids.length);
   return groups.slice(0,4).map(g => {
     return `<div class="sechead">${esc(g.label)}</div><div class="card">${
-        g.ids.slice(0,5).map((id,i) => { const m = getMovie(id); return `<button class="row shelf" style="--i:${i}" data-open="${id}">
+        g.ids.slice(0,5).map((id,i) => { const m = getMovie(id); return `<button class="row shelf" style="--i:${i}" data-open="${esc(id)}">
           <span class="rankno">${i+1}</span>${posterHTML(m,"p-sm")}
           <span class="meta"><span class="t">${esc(m.title)}</span><span class="d">${esc([m.year, m.genre].filter(x => x && x !== "—").join(" · "))}</span></span>
           ${scoreHTML(scoreOf(id))}</button>`; }).join("")}</div>`;
@@ -3924,7 +3927,7 @@ function obStep(n){
       <div class="step">Your taste · 3 of 3</div>
       <h1 class="h1" style="text-align:center;margin-top:12px">Tap a few you've seen and loved</h1>
       <p class="sub" style="text-align:center">They become your first ranked movies — first tap ranks highest. You can re-rank anytime.</p>
-      <div class="pickgrid">${cands.map(m => `<button class="pcard" data-m="${m.id}">${posterHTML(m,"p-md")}<span class="pt">${esc(m.title)}</span></button>`).join("")}</div>
+      <div class="pickgrid">${cands.map(m => `<button class="pcard" data-m="${esc(m.id)}">${posterHTML(m,"p-md")}<span class="pt">${esc(m.title)}</span></button>`).join("")}</div>
       <div class="obfoot"><button class="pillbtn acc" data-ob="done" style="padding:11px 22px">Finish setup</button><button class="pillbtn" data-ob="skip">Skip</button></div>${obDots(3)}`);
   }
 }
@@ -4492,7 +4495,7 @@ function openDetail(id){
           ${m.runtime ? ` · ${esc(m.runtime)}` : ""}${m.imdb ? `<br>★ ${esc(m.imdb)} on IMDb` : ""}</div>
         ${ranked ? `<div style="display:flex;align-items:center;gap:10px;margin-top:12px">
           ${scoreHTML(scoreOf(id))}<div class="d" style="font-size:12.5px">#${rankOf(id)} of ${allRanked(typeOf(id)).length}<br>on your list
-          ${S.rewatches[id] ? `<br>🔁 watched <span data-rewatch-count>${S.rewatches[id]}</span>×` : ""}</div></div>` : ""}
+          ${S.rewatches[id] ? `<br>🔁 watched <span data-rewatch-count>${esc(S.rewatches[id])}</span>×` : ""}</div></div>` : ""}
       </div>
     </div>
     ${m.desc ? `<p class="sub" style="margin:0 0 14px">${esc(m.desc)}</p>`
@@ -4643,9 +4646,9 @@ function renderMatchup(step){
     <div class="step">Matchup ${step.n} · ${left ? "about " + left + " more after this" : "last one"} · ${total} ${typeNoun(R.type, total)} you ${feel}</div>
     <h1 class="h1" style="text-align:center;margin-top:14px">Which did you like more?</h1>
     <div class="faceoff">
-      <button class="contender" data-pick="new">${posterHTML(a,"p-md")}<span class="t">${esc(a.title)}</span><span class="d">${a.year}</span></button>
+      <button class="contender" data-pick="new">${posterHTML(a,"p-md")}<span class="t">${esc(a.title)}</span><span class="d">${esc(a.year)}</span></button>
       <span class="vs">VS</span>
-      <button class="contender" data-pick="old">${posterHTML(b,"p-md")}<span class="t">${esc(b.title)}</span><span class="d">${b.year}</span></button>
+      <button class="contender" data-pick="old">${posterHTML(b,"p-md")}<span class="t">${esc(b.title)}</span><span class="d">${esc(b.year)}</span></button>
     </div>
     <button class="tiebtn" data-pick="tie">Too close to call</button>
     <span class="kbdhint"><b>←</b> left wins · <b>→</b> right wins · <b>T</b> too close</span>`);
@@ -4762,9 +4765,9 @@ function openTiebreaker(idA, idB){
     <div class="step">Tiebreaker · these two landed almost tied</div>
     <h1 class="h1" style="text-align:center;margin-top:14px">Which did you like more?</h1>
     <div class="faceoff">
-      <button class="contender" data-tbpick="a">${posterHTML(a,"p-md")}<span class="t">${esc(a.title)}</span><span class="d">${a.year}</span></button>
+      <button class="contender" data-tbpick="a">${posterHTML(a,"p-md")}<span class="t">${esc(a.title)}</span><span class="d">${esc(a.year)}</span></button>
       <span class="vs">VS</span>
-      <button class="contender" data-tbpick="b">${posterHTML(b,"p-md")}<span class="t">${esc(b.title)}</span><span class="d">${b.year}</span></button>
+      <button class="contender" data-tbpick="b">${posterHTML(b,"p-md")}<span class="t">${esc(b.title)}</span><span class="d">${esc(b.year)}</span></button>
     </div>
     <button class="tiebtn" data-tbpick="tie">Still too close to call</button>`);
 }
@@ -4800,12 +4803,12 @@ function dismissTiebreak(pair){
 const ACCENTS = [ ["Reeli teal", null], ["Velvet red", 355], ["Marquee gold", 42], ["Midnight blue", 218], ["Neon violet", 275], ["Matcha", 105] ];
 function applyUI(){
   const r = document.documentElement.style;
-  if(S.ui.accent != null){
+  if(S.ui.accent != null && Number.isFinite(S.ui.accent)){
     r.setProperty("--accent", `hsl(${S.ui.accent} 60% 44%)`);
     r.setProperty("--accent-soft", `hsla(${S.ui.accent}, 60%, 44%, .16)`);
     r.setProperty("--on-accent", "#fff");
   } else { r.removeProperty("--accent"); r.removeProperty("--accent-soft"); r.removeProperty("--on-accent"); }
-  if(S.ui.wall) r.setProperty("--wall", `url("https://images.metahub.space/background/medium/${S.ui.wall}/img")`);
+  if(/^tt\d+$/.test(S.ui.wall)) r.setProperty("--wall", `url("https://images.metahub.space/background/medium/${S.ui.wall}/img")`);
   else r.removeProperty("--wall");
 }
 function openWallPicker(){
@@ -4815,7 +4818,7 @@ function openWallPicker(){
   openSheet(`
     <h1 class="h1">Scene wallpaper</h1>
     <p class="sub">Pick a movie from your list — its backdrop becomes your app wallpaper.</p>
-    ${cands.length ? `<div class="pickgrid">${cands.map(x => `<button class="pcard ${S.ui.wall===x.tt?"sel":""}" data-wall="${x.tt}" data-wt="${esc(x.m.title)}">${posterHTML(x.m,"p-md")}<span class="pt">${esc(x.m.title)}</span></button>`).join("")}</div>`
+    ${cands.length ? `<div class="pickgrid">${cands.map(x => `<button class="pcard ${S.ui.wall===x.tt?"sel":""}" data-wall="${esc(x.tt)}" data-wt="${esc(x.m.title)}">${posterHTML(x.m,"p-md")}<span class="pt">${esc(x.m.title)}</span></button>`).join("")}</div>`
       : `<div class="empty"><p>Rank or watchlist some movies first — their backdrops become wallpaper options.</p></div>`}
     <div class="obfoot"><button class="pillbtn" id="wallOff">No wallpaper</button><button class="pillbtn acc" id="wallDone">Done</button></div>`);
 }
