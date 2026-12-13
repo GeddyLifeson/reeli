@@ -1,0 +1,51 @@
+name: Deploy to GitHub Pages
+
+# Publishes only the files the live site loads. The legacy "deploy from
+# branch" source served the whole repo root (SQL, tests, edge-function source).
+# Takes effect once Settings > Pages > Source is "GitHub Actions".
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build _site from an allowlist
+        run: |
+          mkdir _site
+          cp index.html styles.css posters.js ranking.js matching.js app.js sw.js \
+             manifest.webmanifest icon-192.png icon-512.png og-card.png \
+             robots.txt sitemap.xml CNAME _site/
+          # fail the deploy if index.html, sw.js or the manifest point at a file left out above
+          refs=$( { grep -oE '(href|src)="[^"#:?]+"' index.html | cut -d'"' -f2
+                    grep -oE '"\./[^"]*"' sw.js | tr -d '"' | sed 's|^\./||'
+                    grep -oE '"src": *"[^"]+"' manifest.webmanifest | cut -d'"' -f4; } | grep -v '^$' | sort -u)
+          for f in $refs; do
+            [ -f "_site/$f" ] || { echo "::error::$f is referenced but not in _site"; exit 1; }
+          done
+          ls -la _site
+
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

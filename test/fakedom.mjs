@@ -130,6 +130,8 @@ export function makeGlobals(){
     history: { replaceState(){} },
     CSS: { escape: s => String(s).replace(/["\\]/g, "\\$&") },
     AbortController, URLSearchParams, URL, Image: FakeEl,
+    /* real Web Crypto, as every browser has: sign-in start mints a random marker */
+    crypto: globalThis.crypto,
     setTimeout: () => 0, clearTimeout(){}, setInterval: () => 0, clearInterval(){},
     prompt: () => null, confirm: () => false, alert(){},
     Math, JSON, Date: FrozenDate, Object, Array, String, Number, Boolean, Set, Map, Promise,

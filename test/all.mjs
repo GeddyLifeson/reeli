@@ -15,6 +15,8 @@ const SUITES = [
   ["test/sync-steps.mjs",      "each sync/pull step, and what happens offline"],
   ["test/a11y.mjs",            "landmarks, accessible names, labels, contrast"],
   ["test/render-snapshot.mjs", "rendered HTML matches the golden hashes and stays well-formed"],
+  ["test/security.mjs",        "other people's ids, links and fragment tokens can't become markup or a session"],
+  ["test/where-to-watch.mjs",  "the edge function caps each IP and refuses bad ids before the paid API"],
 ];
 
 let failed = 0;

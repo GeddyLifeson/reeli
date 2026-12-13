@@ -22,6 +22,26 @@ const ATTRIBUTION = {
 };
 const TYPES = new Set(["subscription", "free", "addon", "rent", "buy"]);
 
+// ponytail: per-IP fixed window in isolate memory; it resets when the isolate
+// recycles and each isolate counts alone. A durable limit needs a table.
+const RATE_WINDOW_MS = 10 * 60_000;
+const RATE_MAX = 30;
+const hits = new Map<string, { n: number; reset: number }>();
+function rateLimited(ip: string, now = Date.now()): boolean {
+  if (hits.size > 10_000) for (const [k, v] of hits) if (v.reset <= now) hits.delete(k);
+  const h = hits.get(ip);
+  if (!h || h.reset <= now) {
+    hits.set(ip, { n: 1, reset: now + RATE_WINDOW_MS });
+    return false;
+  }
+  return ++h.n > RATE_MAX;
+}
+// Supabase sits behind Cloudflare; same order as Supabase's own get-ip-address.
+function clientIp(req: Request): string {
+  const h = req.headers.get("cf-connecting-ip") ?? req.headers.get("x-forwarded-for") ?? "";
+  return h.split(",")[0].trim() || "unknown";
+}
+
 function corsHeaders(origin: string | null): Record<string, string> {
   const ok = !!origin && (
     origin === "https://reeli.org" ||
@@ -88,6 +108,9 @@ Deno.serve(async (req) => {
   const cors = corsHeaders(req.headers.get("Origin"));
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   if (req.method !== "POST") return reply({ error: "POST only" }, 405, cors);
+  if (rateLimited(clientIp(req))) {
+    return reply({ error: "too many requests" }, 429, { ...cors, "Retry-After": String(RATE_WINDOW_MS / 1000) });
+  }
 
   // deno-lint-ignore no-explicit-any
   let body: any;
