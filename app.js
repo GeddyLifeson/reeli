@@ -1953,7 +1953,24 @@ function oauthBtnsHTML(){
   return OAUTH.map(([p, label, bg]) =>
     `<button class="socialbtn" data-oauth="${p}"><span class="mark" style="background:${bg}">${label[0]}</span>Continue with ${label}</button>`).join("");
 }
+/* Fragment tokens count only if this browser started a sign-in, or a crafted link
+   signs visitors into someone else's account. localStorage: email links open a new tab. */
+const AUTH_PENDING_KEY = "reeli-auth-pending";
+const AUTH_PENDING_MS = 24 * 3600e3; // Supabase's email-link lifetime
+function markAuthPending(){
+  const r = crypto.getRandomValues(new Uint8Array(16));
+  try{ localStorage.setItem(AUTH_PENDING_KEY, JSON.stringify({state: Array.from(r, b => b.toString(16).padStart(2, "0")).join(""), at: Date.now()})); }
+  catch(e){ logErr("recording the pending sign-in", e); }
+}
+/* read-and-clear: one started sign-in admits one fragment */
+function takeAuthPending(){
+  let p = null;
+  try{ p = JSON.parse(localStorage.getItem(AUTH_PENDING_KEY)); localStorage.removeItem(AUTH_PENDING_KEY); }catch(e){}
+  return !!(p && typeof p.state === "string" && p.state.length === 32 && typeof p.at === "number"
+    && Date.now() - p.at >= 0 && Date.now() - p.at < AUTH_PENDING_MS);
+}
 function startOauth(provider){
+  markAuthPending();
   location.href = SUPA_URL + "/auth/v1/authorize?provider=" + provider +
     "&redirect_to=" + encodeURIComponent(location.origin + location.pathname);
 }
@@ -2198,6 +2215,7 @@ function authErr(msg){ const e = $("#auerr"); if(e){ e.textContent = msg; e.styl
 /* one place for the two "send the confirmation email again" buttons */
 async function resendConfirmation(okMsg, failMsg){
   if(!AUTH_EMAIL) return;
+  markAuthPending();
   const rr = await fetch(SUPA_URL + "/auth/v1/resend", {method:"POST",
     headers:{apikey:SUPA_KEY, "Content-Type":"application/json"},
     body: JSON.stringify({type:"signup", email: AUTH_EMAIL,
@@ -2211,6 +2229,7 @@ async function submitAuth(){
   if(!/.+@.+\..+/.test(email)) return authErr("That email doesn't look right.");
   if(pass.length < 8) return authErr("Password needs at least 8 characters.");
   $("#ausubmit").textContent = "…";
+  if(signup) markAuthPending();
   try{
     const path = signup
       ? "/auth/v1/signup?redirect_to=" + encodeURIComponent(location.origin + location.pathname)
@@ -4940,9 +4959,13 @@ async function handleAuthHash(){
     return "error";
   }
   if(h.get("access_token")){
+    history.replaceState(null, "", location.pathname + location.search);
+    if(!takeAuthPending()){
+      setTimeout(() => toast("For your security, log in here to finish signing in"), 500);
+      return "rejected";
+    }
     saveAuth({access_token: h.get("access_token"), refresh_token: h.get("refresh_token"),
       expires_at: Math.floor(Date.now()/1000) + (parseInt(h.get("expires_in"),10) || 3600), user: null});
-    history.replaceState(null, "", location.pathname + location.search);
     try{
       const r = await fetch(SUPA_URL + "/auth/v1/user",
         {headers:{apikey:SUPA_KEY, Authorization:"Bearer " + AUTH.access_token}});
