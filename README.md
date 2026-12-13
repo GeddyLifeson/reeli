@@ -44,7 +44,7 @@ No dependencies, no test runner — just Node 20+. Every suite is also runnable 
 its own; see the header comment in each file.
 
 ```sh
-node test/all.mjs          # all 9 suites
+node test/all.mjs          # all 10 suites
 node test-ranking.mjs      # the ranking algorithm + the title matcher
 ```
 
@@ -59,6 +59,7 @@ node test-ranking.mjs      # the ranking algorithm + the title matcher
 | `test/sync-steps.mjs` | each sync/pull step, and what happens offline |
 | `test/a11y.mjs` | landmarks, accessible names, labels, contrast |
 | `test/render-snapshot.mjs` | rendered HTML vs. golden hashes, and stays well-formed |
+| `test/security.mjs` | hostile ids stay escaped, hrefs are http(s), fragment tokens need a started sign-in |
 
 ### Changing the markup on purpose
 
